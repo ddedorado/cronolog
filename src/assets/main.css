@@ -63,7 +63,8 @@ html {
   background: var(--bg);
   color: var(--text);
   margin: 0;
-  overflow-x: hidden;
+  /* Clip horizontal animations without creating a scroll container for sticky headers. */
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

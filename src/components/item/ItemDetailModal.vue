@@ -4,8 +4,11 @@ import { formatDate } from "@/utils/helpers";
 import { useSettingsStore } from "@/stores/settings";
 import { useCronologStore } from "@/stores/cronolog";
 import { useEnrichmentQueue } from "@/composables/useEnrichmentQueue";
+import { useToast } from "@/composables/useToast";
 import {
   X,
+  ArrowUpToLine,
+  ArrowDownToLine,
   Pencil,
   Sparkles,
   Calendar,
@@ -26,6 +29,7 @@ const props = defineProps<{
   item: Item;
   category: Category;
   wishlistMode?: boolean;
+  canReorder?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -37,8 +41,20 @@ const emit = defineEmits<{
 const settings = useSettingsStore();
 const store = useCronologStore();
 const { enqueueItem, queue } = useEnrichmentQueue();
+const toast = useToast();
 
 const imgError = ref(false);
+
+const categoryItems = computed(() => {
+  if (!props.canReorder) return [];
+  const { categoryId, year } = props.item;
+  return props.wishlistMode
+    ? store.wishlistItemsForCategory(categoryId)
+    : store.itemsForCategory(categoryId, year);
+});
+const manualIndex = computed(() =>
+  categoryItems.value.findIndex((item) => item.id === props.item.id),
+);
 
 const enrichment = computed(() => props.item.enrichmentData);
 const isEnriching = computed(() =>
@@ -96,6 +112,14 @@ function handleEnrich() {
 
 function toggleFavorite() {
   store.updateItem(props.item.id, { favorite: !props.item.favorite });
+}
+
+function moveToEdge(edge: "start" | "end") {
+  if (!store.moveItemToCategoryEdge(props.item.id, edge)) {
+    toast.warning("No se pudo cambiar la posición del ítem");
+    return;
+  }
+  toast.success(edge === "start" ? "Movido al principio" : "Movido al final");
 }
 
 function handleBackdropClick(e: MouseEvent) {
@@ -415,6 +439,31 @@ const { modalRef, dragStyle, onTouchStart, onTouchMove, onTouchEnd } =
             <Loader2 v-if="isEnriching" :size="14" class="animate-spin" />
             <Sparkles v-else :size="14" />
             {{ enrichment ? "Re-enriquecer" : "Enriquecer" }}
+          </button>
+        </div>
+        <div
+          v-if="manualIndex !== -1 && categoryItems.length > 1"
+          class="mt-3 flex flex-wrap gap-2"
+        >
+          <button
+            type="button"
+            :disabled="manualIndex === 0"
+            @click="moveToEdge('start')"
+            class="flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-medium cursor-pointer disabled:cursor-default disabled:opacity-50"
+            style="color: var(--text-muted); border-color: var(--border)"
+          >
+            <ArrowUpToLine :size="14" />
+            Mover al principio
+          </button>
+          <button
+            type="button"
+            :disabled="manualIndex === categoryItems.length - 1"
+            @click="moveToEdge('end')"
+            class="flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-medium cursor-pointer disabled:cursor-default disabled:opacity-50"
+            style="color: var(--text-muted); border-color: var(--border)"
+          >
+            <ArrowDownToLine :size="14" />
+            Mover al final
           </button>
         </div>
       </div>

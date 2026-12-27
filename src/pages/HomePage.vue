@@ -24,7 +24,9 @@ import {
   onUnmounted,
   watch,
   defineAsyncComponent,
+  useTemplateRef,
 } from "vue";
+import { useElementSize } from "@vueuse/core";
 import type { Item, Category } from "@/schemas/cronolog";
 import { CORE_CATEGORY_IDS } from "@/schemas/cronolog";
 import {
@@ -96,6 +98,20 @@ const showExportModal = ref(false);
 
 // Category filter (mobile tabs)
 const activeCategoryFilter = ref<string | null>(null);
+const appHeader = useTemplateRef<InstanceType<typeof AppHeader>>("appHeader");
+const { height: appHeaderHeight } = useElementSize(
+  () => {
+    const element: unknown = appHeader.value?.$el;
+    return element instanceof HTMLElement ? element : null;
+  },
+  { width: 0, height: 57 },
+  { box: "border-box" },
+);
+const { height: mobileCategoryNavHeight } = useElementSize(
+  useTemplateRef<HTMLElement>("mobileCategoryNav"),
+  undefined,
+  { box: "border-box" },
+);
 
 // Onboarding
 const showOnboarding = ref(false);
@@ -216,6 +232,7 @@ const recentlyAddedItemId = ref<string | null>(null);
 // Detail modal state
 const showDetailModal = ref(false);
 const detailItemId = ref<string | null>(null);
+const canReorderDetailItem = ref(false);
 const detailItem = computed(() =>
   detailItemId.value
     ? (store.items.find((i) => i.id === detailItemId.value) ?? null)
@@ -245,9 +262,10 @@ function openEditItem(item: Item) {
   showItemModal.value = true;
 }
 
-function openDetailItem(item: Item) {
+function openDetailItem(item: Item, canReorder = false) {
   const category = store.categories.find((c) => c.id === item.categoryId);
   if (!category) return;
+  canReorderDetailItem.value = canReorder;
   detailItemId.value = item.id;
   showDetailModal.value = true;
 }
@@ -460,7 +478,11 @@ onUnmounted(() => document.removeEventListener("keydown", handleKeyboard));
 <template>
   <div
     class="min-h-screen pb-[calc(56px+env(safe-area-inset-bottom))] sm:pb-0"
-    style="background: var(--bg)"
+    :style="{
+      background: 'var(--bg)',
+      '--app-header-height': `${appHeaderHeight}px`,
+      '--mobile-category-nav-height': `${mobileCategoryNavHeight}px`,
+    }"
   >
     <!-- Pull-to-refresh indicator -->
     <div
@@ -502,6 +524,7 @@ onUnmounted(() => document.removeEventListener("keydown", handleKeyboard));
     </div>
 
     <AppHeader
+      ref="appHeader"
       :is-dark="isDark"
       v-model:search="searchQuery"
       @toggle-dark="toggleDark()"
@@ -532,7 +555,8 @@ onUnmounted(() => document.removeEventListener("keydown", handleKeyboard));
       <template v-else>
         <!-- Sticky subheader on mobile: year selector + category tabs -->
         <div
-          class="sm:static sticky top-14 z-20 -mx-3 sm:mx-0 px-3 sm:px-0 sm:bg-transparent"
+          ref="mobileCategoryNav"
+          class="sm:static sticky top-[var(--app-header-height)] z-20 -mx-3 sm:mx-0 px-3 sm:px-0 sm:bg-transparent"
           style="
             background: color-mix(in srgb, var(--bg) 92%, transparent);
             backdrop-filter: blur(8px);
@@ -715,7 +739,7 @@ onUnmounted(() => document.removeEventListener("keydown", handleKeyboard));
               <!-- Grid / Compact view -->
               <div
                 v-else
-                class="mt-6 grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                class="mt-6 grid items-start gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
                 style="grid-auto-rows: min-content"
               >
                 <CategoryColumn
@@ -762,6 +786,7 @@ onUnmounted(() => document.removeEventListener("keydown", handleKeyboard));
       :item="detailItem"
       :category="detailCategory"
       :wishlist-mode="store.isWishlistMode"
+      :can-reorder="canReorderDetailItem"
       @close="
         showDetailModal = false;
         detailItemId = null;

@@ -100,7 +100,7 @@ function handleSubmit() {
       enrichmentData: null,
       createdAt: new Date().toISOString(),
     };
-    store.addItem(newItem);
+    store.addItem(newItem, { insertByConsumedDate: !props.wishlistMode });
   }
   emit("close");
 }

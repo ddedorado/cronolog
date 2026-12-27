@@ -3,6 +3,15 @@ import { ref, computed } from 'vue'
 import type { Category, Item } from '@/schemas/cronolog'
 import { DEFAULT_CATEGORIES } from '@/schemas/cronolog'
 
+function comparableConsumedDate(value: string | undefined): string | undefined {
+  const date = value?.replaceAll('/', '-')
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined
+  const utc = new Date(`${date}T00:00:00Z`)
+  return Number.isFinite(utc.getTime()) && utc.toISOString().slice(0, 10) === date
+    ? date
+    : undefined
+}
+
 export const useCronologStore = defineStore(
   'cronolog',
   () => {
@@ -29,8 +38,8 @@ export const useCronologStore = defineStore(
 
     const activeItems = computed(() => itemsByYear.value[activeYear.value] ?? [])
 
-    function itemsForCategory(categoryId: string): Item[] {
-      return activeItems.value
+    function itemsForCategory(categoryId: string, year = activeYear.value): Item[] {
+      return (itemsByYear.value[year] ?? [])
         .filter((i) => i.categoryId === categoryId)
         .sort((a, b) => {
           const oa = a.order ?? 0
@@ -40,15 +49,35 @@ export const useCronologStore = defineStore(
         })
     }
 
+    function withCategoryItemOrder(allItems: Item[], categoryId: string, orderedIds: string[]) {
+      const positions = new Map(orderedIds.map((id, order) => [id, order]))
+      return allItems.map((item) => {
+        if (item.categoryId !== categoryId) return item
+        const order = positions.get(item.id)
+        return order === undefined || order === item.order ? item : { ...item, order }
+      })
+    }
+
     function reorderCategoryItems(categoryId: string, orderedIds: string[]) {
-      const newItems = [...items.value]
-      for (let i = 0; i < orderedIds.length; i++) {
-        const idx = newItems.findIndex((it) => it.id === orderedIds[i])
-        if (idx !== -1) {
-          newItems[idx] = { ...newItems[idx], order: i }
-        }
-      }
-      items.value = newItems
+      items.value = withCategoryItemOrder(items.value, categoryId, orderedIds)
+    }
+
+    function moveItemToCategoryEdge(itemId: string, edge: 'start' | 'end') {
+      const item = items.value.find((i) => i.id === itemId)
+      if (!item) return false
+      const { categoryId, year } = item
+      const list = year === 0
+        ? wishlistItemsForCategory(categoryId)
+        : itemsForCategory(categoryId, year)
+      const ids = list.map((i) => i.id)
+      const from = ids.indexOf(itemId)
+      const to = edge === 'start' ? 0 : ids.length - 1
+      if (from === -1 || from === to) return false
+
+      ids.splice(from, 1)
+      ids.splice(to, 0, itemId)
+      reorderCategoryItems(categoryId, ids)
+      return true
     }
 
     function reorderCategories(orderedIds: string[]) {
@@ -111,8 +140,24 @@ export const useCronologStore = defineStore(
     const totalActiveItems = computed(() => activeItems.value.length)
 
     // ── Actions: Items ──
-    function addItem(item: Item) {
-      items.value = [...items.value, item]
+    function addItem(item: Item, { insertByConsumedDate = false } = {}) {
+      const nextItems = [...items.value, item]
+      if (!insertByConsumedDate || item.year === 0) {
+        items.value = nextItems
+        return
+      }
+
+      const siblings = itemsForCategory(item.categoryId, item.year)
+      const consumedDate = comparableConsumedDate(item.consumedDate)
+      const firstLaterIndex = consumedDate
+        ? siblings.findIndex((sibling) => {
+          const date = comparableConsumedDate(sibling.consumedDate)
+          return date !== undefined && date > consumedDate
+        })
+        : -1
+      const orderedIds = siblings.map((sibling) => sibling.id)
+      orderedIds.splice(firstLaterIndex === -1 ? orderedIds.length : firstLaterIndex, 0, item.id)
+      items.value = withCategoryItemOrder(nextItems, item.categoryId, orderedIds)
     }
 
     function updateItem(id: string, updates: Partial<Item>) {
@@ -404,6 +449,7 @@ export const useCronologStore = defineStore(
       removeItem,
       removeItemWithUndo,
       reorderCategoryItems,
+      moveItemToCategoryEdge,
       reorderCategories,
       addCategory,
       updateCategory,

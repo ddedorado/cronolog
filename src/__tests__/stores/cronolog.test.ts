@@ -66,6 +66,69 @@ describe('cronolog store', () => {
     expect(store.items).toHaveLength(0)
   })
 
+  it('inserts a new item by consumption date in a long manual list', () => {
+    const store = useCronologStore()
+    store.setActiveYear(2026)
+    const list = Array.from({ length: 200 }, (_, order) =>
+      makeItem({
+        id: `movie-${order}`,
+        order,
+        consumedDate: new Date(Date.UTC(2026, 0, order + 1)).toISOString().slice(0, 10),
+      }),
+    )
+    const otherYear = makeItem({ id: 'other-year', year: 2025, order: 5 })
+    const otherCategory = makeItem({ id: 'other-category', categoryId: 'libros', order: 8 })
+    store.items = [...list, otherYear, otherCategory]
+    const ids = list.map((item) => item.id)
+
+    store.addItem(makeItem({
+      id: 'new',
+      consumedDate: list[149].consumedDate,
+      createdAt: '2026-12-27T21:00:00Z',
+    }), { insertByConsumedDate: true })
+
+    expect(store.itemsForCategory('peliculas').map((item) => item.id)).toEqual([
+      ...ids.slice(0, 150), 'new', ...ids.slice(150),
+    ])
+    expect(store.itemsForCategory('peliculas', 2025)).toEqual([otherYear])
+    expect(store.itemsForCategory('libros')).toEqual([otherCategory])
+  })
+
+  it('keeps existing manual positions when adding dated and undated items', () => {
+    const store = useCronologStore()
+    store.setActiveYear(2026)
+    store.items = [
+      makeItem({ id: 'imported', consumedDate: '2026/01/31', order: 0 }),
+      makeItem({ id: 'invalid-date', consumedDate: '2026-02-30', order: 2 }),
+      makeItem({ id: 'moved', consumedDate: '2026-02-10', order: 5 }),
+      makeItem({ id: 'older', consumedDate: '2026-02-01', order: 9 }),
+    ]
+
+    store.addItem(makeItem({ id: 'new', consumedDate: '2026-02-05' }), { insertByConsumedDate: true })
+    store.addItem(makeItem({ id: 'latest', consumedDate: '2026-02-15' }), { insertByConsumedDate: true })
+    store.addItem(makeItem({ id: 'undated', consumedDate: '' }), { insertByConsumedDate: true })
+
+    expect(store.itemsForCategory('peliculas').map((item) => item.id)).toEqual([
+      'imported', 'invalid-date', 'new', 'moved', 'older', 'latest', 'undated',
+    ])
+  })
+
+  it('preserves the supplied order for imports and for wishlist additions', () => {
+    const store = useCronologStore()
+    store.setActiveYear(2026)
+    store.addItem(makeItem({ id: 'first-import', consumedDate: '2026-02-10', order: 4 }))
+    store.addItem(makeItem({ id: 'last-import', consumedDate: '2026-01-01', order: 8 }))
+    store.addItem(makeItem({ id: 'wish', year: 0, status: 'backlog', consumedDate: '', order: 3 }))
+    store.addItem(makeItem({ id: 'new-wish', year: 0, status: 'backlog', consumedDate: '', order: 0 }), {
+      insertByConsumedDate: true,
+    })
+
+    expect(store.itemsForCategory('peliculas').map(({ id, order }) => [id, order])).toEqual([
+      ['first-import', 4], ['last-import', 8],
+    ])
+    expect(store.wishlistItemsForCategory('peliculas').map((item) => item.id)).toEqual(['new-wish', 'wish'])
+  })
+
   it('filters items by year and category', () => {
     const store = useCronologStore()
     store.addYear(2025)
@@ -92,6 +155,45 @@ describe('cronolog store', () => {
 
     const ordered = store.itemsForCategory('peliculas')
     expect(ordered.map((i) => i.id)).toEqual(['z', 'x', 'y'])
+  })
+
+  it('moves an item to the end and back to the start of its full manual list', () => {
+    const store = useCronologStore()
+    const list = Array.from({ length: 200 }, (_, order) =>
+      makeItem({ id: `movie-${order}`, order }),
+    )
+    const otherYear = makeItem({ id: 'other-year', year: 2025, order: 5 })
+    const otherCategory = makeItem({ id: 'other-category', categoryId: 'libros', order: 8 })
+    store.items = [...list, otherYear, otherCategory]
+    store.setActiveYear(2025)
+    const ids = list.map((item) => item.id)
+    const movedId = ids[10]
+    const remaining = ids.filter((id) => id !== movedId)
+    const orderedIds = () => store.itemsForCategory('peliculas', 2026).map((item) => item.id)
+
+    expect(store.moveItemToCategoryEdge(movedId, 'end')).toBe(true)
+    expect(orderedIds()).toEqual([...remaining, movedId])
+    expect(store.moveItemToCategoryEdge(movedId, 'end')).toBe(false)
+    expect(store.moveItemToCategoryEdge(movedId, 'start')).toBe(true)
+    expect(orderedIds()).toEqual([movedId, ...remaining])
+    expect(store.items.slice(-2)).toEqual([otherYear, otherCategory])
+  })
+
+  it('moves wishlist items without affecting the chronolog or hidden records', () => {
+    const store = useCronologStore()
+    const completed = makeItem({ id: 'completed', order: 4 })
+    const hidden = makeItem({ id: 'hidden', year: 0, order: 1 })
+    store.items = [
+      completed,
+      hidden,
+      makeItem({ id: 'first', year: 0, status: 'backlog', order: 0 }),
+      makeItem({ id: 'last', year: 0, status: 'backlog', order: 2 }),
+    ]
+
+    expect(store.moveItemToCategoryEdge('first', 'end')).toBe(true)
+    expect(store.wishlistItemsForCategory('peliculas').map((item) => item.id)).toEqual(['last', 'first'])
+    expect(store.moveItemToCategoryEdge('hidden', 'end')).toBe(false)
+    expect(store.items.slice(0, 2)).toEqual([completed, hidden])
   })
 
   it('reorders categories', () => {

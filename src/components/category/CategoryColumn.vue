@@ -26,13 +26,14 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   addItem: [];
-  editItem: [item: Item];
+  editItem: [item: Item, canReorder: boolean];
   editItemForm: [item: Item];
   editCategory: [];
   markConsumed: [item: Item];
 }>();
 
 const store = useCronologStore();
+const staggeredItemCount = 6;
 const {
   swipedItemId,
   swipeOffset,
@@ -117,24 +118,28 @@ function getOriginalIndex(itemId: string): number {
 </script>
 
 <template>
-  <div class="group flex flex-col animate-fade-in">
+  <div class="group flex flex-col animate-fade-in" style="animation-fill-mode: backwards">
     <!-- Column header -->
     <div
-      class="flex items-center justify-between px-3 py-2.5 rounded-t-xl"
+      class="sticky top-[calc(var(--app-header-height)+var(--mobile-category-nav-height))] sm:top-[var(--app-header-height)] flex items-center justify-between gap-2 px-3 py-1.5 rounded-t-xl"
+      :class="showSortMenu ? 'z-[45]' : 'z-[15]'"
       :style="{
-        background: category.color + '12',
+        background: `color-mix(in srgb, var(--bg-elevated) 93%, ${category.color})`,
         borderBottom: `2px solid ${category.color}`,
       }"
     >
-      <div class="flex items-center gap-2">
+      <div class="flex min-w-0 items-center gap-2">
         <DynamicIcon
           :name="category.icon"
           :size="16"
+          class="shrink-0"
           :style="{ color: category.color }"
         />
-        <span class="font-medium text-sm" style="color: var(--text)">{{
-          category.name
-        }}</span>
+        <span
+          class="truncate font-medium text-sm"
+          style="color: var(--text)"
+          :title="category.name"
+        >{{ category.name }}</span>
         <span
           class="text-xs font-mono px-1.5 py-0.5 rounded-md"
           :style="{ background: category.color + '18', color: category.color }"
@@ -142,7 +147,17 @@ function getOriginalIndex(itemId: string): number {
           {{ items.length }}
         </span>
       </div>
-      <div class="flex items-center gap-0.5">
+      <div class="flex shrink-0 items-center gap-0.5">
+        <button
+          type="button"
+          :aria-label="`Añadir a ${category.name}`"
+          @click="emit('addItem')"
+          class="add-item-btn flex min-h-8 items-center justify-center gap-1 px-2 rounded-md text-xs font-medium transition-colors cursor-pointer"
+          style="color: var(--text-muted); border: 1px dashed var(--border)"
+        >
+          <Plus :size="14" />
+          Añadir
+        </button>
         <div class="relative" ref="sortMenuRef">
           <button
             @click="showSortMenu = !showSortMenu"
@@ -246,12 +261,15 @@ function getOriginalIndex(itemId: string): number {
         :data-sortable-id="item.id"
         class="relative transition-transform duration-200 ease-out"
         :class="{
-          'animate-slide-up': !isDragging && props.highlightItemId !== item.id,
+          'animate-slide-up': i < staggeredItemCount && !isDragging && props.highlightItemId !== item.id,
           'animate-pop-in': props.highlightItemId === item.id,
           'opacity-15': isDragging && getOriginalIndex(item.id) === dragIndex,
         }"
         :style="{
-          animationDelay: isDragging ? '0ms' : `${i * 50}ms`,
+          animationDelay:
+            i < staggeredItemCount && props.highlightItemId !== item.id
+              ? `${i * 50}ms`
+              : undefined,
         }"
       >
         <div class="flex items-stretch gap-0">
@@ -323,7 +341,7 @@ function getOriginalIndex(itemId: string): number {
               @touchstart="onTouchStart($event, item.id)"
               @touchmove="onTouchMove($event)"
               @touchend="onTouchEnd()"
-              @click="emit('editItem', item)"
+              @click="emit('editItem', item, sortMode === 'manual')"
             >
               <!-- Compact view -->
               <div
@@ -363,17 +381,6 @@ function getOriginalIndex(itemId: string): number {
           </div>
         </div>
       </div>
-
-      <!-- Add button -->
-      <button
-        @click="emit('addItem')"
-        class="add-item-btn flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-xs transition-all duration-200 cursor-pointer mt-auto"
-        style="color: var(--text-faint); border: 1px dashed var(--border)"
-        :data-color="category.color"
-      >
-        <Plus :size="14" />
-        Añadir
-      </button>
     </div>
   </div>
 </template>

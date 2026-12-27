@@ -40,6 +40,8 @@ npm run dev
 - **10 categorías** — Películas, Libros, Series TV, Juegos, Música, Anime, Manga, Cómics, Viajes, Eventos
 - **Enriquecimiento automático** — Busca portadas y datos desde TMDB, Google Books, RAWG, MusicBrainz, Jikan, ComicVine
 - **Vistas** — Grid, compacta, tabla, estadísticas y timeline
+- **Categorías en cuadrícula y lista compacta** — Usa «Añadir» en la cabecera sin recorrer toda la lista. En orden manual, abre un registro para moverlo al principio o al final.
+- **Altas en el orden manual** — Un registro nuevo se coloca antes del primero con una fecha de consumo posterior en su año y categoría. Si no tiene fecha o no hay ninguna posterior, va al final. Los registros existentes conservan su orden.
 - **Búsqueda spotlight** — `Cmd+K` para buscar en toda tu colección
 - **Atajos de teclado** — N (nuevo), F (buscar), S (ajustes), 1-9 (categorías), ? (ayuda)
 - **Import/Export** — JSON, CSV y Excel (.xlsx) con selección de años
