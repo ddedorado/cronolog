@@ -1,0 +1,34 @@
+name: Supabase health check
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comprobar Supabase
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          : "${SUPABASE_URL:?Falta la variable SUPABASE_URL}"
+          : "${SUPABASE_PUBLISHABLE_KEY:?Falta el secreto SUPABASE_PUBLISHABLE_KEY}"
+
+          response=$(curl --fail --silent --show-error --max-time 15 \
+            --header "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            --header "Content-Type: application/json" \
+            --data '{}' \
+            "${SUPABASE_URL%/}/rest/v1/rpc/cronolog_healthcheck")
+
+          if ! jq -e '. == 1' <<< "$response" > /dev/null; then
+            echo "::error::Supabase no devolvió el valor esperado (1)."
+            exit 1
+          fi
+
+          echo "Supabase responde correctamente."
